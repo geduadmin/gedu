@@ -415,7 +415,7 @@ function FilesTab({ lead }) {
       {lead.files.length === 0 ? (
         <div className="muted small">{t('No files yet.')}</div>
       ) : (
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <tbody>
             {lead.files.map((f) => (
               <tr key={f.id}>
@@ -441,7 +441,7 @@ function FilesTab({ lead }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </div>
   );
@@ -494,7 +494,7 @@ function MeetingsTab({ lead }) {
       {list.length === 0 ? (
         <div className="muted small">{t('No meetings for this lead yet.')}</div>
       ) : (
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <thead>
             <tr>
               <th>{t('Date')}</th>
@@ -528,7 +528,7 @@ function MeetingsTab({ lead }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </div>
   );

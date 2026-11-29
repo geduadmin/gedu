@@ -46,7 +46,7 @@ export default function MyDashboard() {
             </h3>
           </div>
           <div className="card-body" style={{ padding: '8px 0 0' }}>
-            <table className="table">
+            <div className="table-wrap"><table className="table">
               <tbody>
                 {due.map((l) => (
                   <tr key={l.id} className="clickable" onClick={() => setOpen(l.id)}>
@@ -57,7 +57,7 @@ export default function MyDashboard() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         </div>
       )}

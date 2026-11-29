@@ -42,7 +42,7 @@ function StagesCard() {
         <p className="small ink2" style={{ marginTop: 0 }}>
           {t('"Counts as" decides which dashboard number a status feeds (e.g. a lead moved here counts as "Interested").')}
         </p>
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <thead>
             <tr>
               <th style={{ width: 70 }}>{t('Order')}</th>
@@ -88,7 +88,7 @@ function StagesCard() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <div className="row" style={{ marginTop: 12 }}>
           <input className="input" style={{ maxWidth: 280 }} placeholder={t('New status name')} value={name} onChange={(e) => setName(e.target.value)} />
           <button className="btn" disabled={!name.trim()} onClick={() => { actions.addStage({ name: name.trim() }); setName(''); }}>

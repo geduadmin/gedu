@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle, Bell, CalendarClock, Check, CloudUpload, FileSpreadsheet, KanbanSquare, LayoutDashboard, LogOut, PhoneOutgoing, Search, Settings, Table2, Users, Zap,
+  AlertTriangle, Bell, Menu, X, CalendarClock, Check, CloudUpload, FileSpreadsheet, KanbanSquare, LayoutDashboard, LogOut, PhoneOutgoing, Search, Settings, Table2, Users, Zap,
 } from 'lucide-react';
 import { useLookups, useStore } from '../store/StoreContext';
 import { fmtDateTime } from '../lib/utils';
@@ -29,6 +29,10 @@ export default function Layout() {
   const [q, setQ] = useState('');
   const [bellOpen, setBellOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Phones: the sidebar is a drawer, closed again after every page change.
+  const [navOpen, setNavOpen] = useState(false);
+  const { pathname, search } = useLocation();
+  useEffect(() => setNavOpen(false), [pathname, search]);
   const bellRef = useOutsideClose(bellOpen, setBellOpen);
   const menuRef = useOutsideClose(menuOpen, setMenuOpen);
 
@@ -92,8 +96,12 @@ export default function Layout() {
   );
 
   return (
-    <div className="app">
+    <div className={`app ${navOpen ? 'nav-open' : ''}`}>
+      <div className="drawer-backdrop" onClick={() => setNavOpen(false)} />
       <aside className="sidebar">
+        <button className="icon-btn drawer-close" title={t('Close')} onClick={() => setNavOpen(false)}>
+          <X size={18} />
+        </button>
         <div className="brand">
           <div className="brand-mark">
             <Zap size={19} fill="#fff" />
@@ -130,6 +138,9 @@ export default function Layout() {
 
       <div className="main-wrap">
         <header className="topbar no-print">
+          <button className="round-btn menu-btn" title={t('Menu')} onClick={() => setNavOpen(true)}>
+            <Menu size={18} />
+          </button>
           <form
             className="search"
             onSubmit={(e) => {
