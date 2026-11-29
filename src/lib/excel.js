@@ -11,6 +11,8 @@ export const LEAD_FIELDS = [
   { key: 'country', label: 'Country', aliases: ['country', 'الدولة'] },
   { key: 'nationality', label: 'Nationality', aliases: ['nationality', 'الجنسية'] },
   { key: 'gender', label: 'Gender', aliases: ['gender', 'sex', 'الجنس'] },
+  { key: 'age', label: 'Age', aliases: ['age', 'العمر', 'السن', 'dateofbirth', 'birthdate', 'birthday', 'dob', 'birthyear', 'yearofbirth', 'تاريخالميلاد', 'المواليد'] },
+  { key: 'source', label: 'Lead source', aliases: ['leadsource', 'source', 'utmsource', 'channel', 'platform', 'المصدر', 'مصدرالعميل'] },
   { key: 'certificateStage', label: 'Last certificate', aliases: ['certificate', 'lastcertificate', 'certificatestage', 'education', 'degree', 'qualification', 'المؤهل'] },
   { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'ملاحظات'] },
   { key: 'createdAt', label: 'Date created', aliases: ['datecreated', 'createdat', 'created', 'date'] },
@@ -27,6 +29,23 @@ export async function readWorkbook(file) {
     sheets[name] = XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: '', raw: true });
   }
   return { names: wb.SheetNames, sheets };
+}
+
+/** Age in years from an age, a birth year, or a birth date (Excel date, date text or date number). */
+export function parseAge(v) {
+  if (v === '' || v == null) return null;
+  const n = typeof v === 'number' ? v : /^\s*\d+(\.\d+)?\s*$/.test(String(v)) ? Number(v) : NaN;
+  const now = new Date();
+  if (!isNaN(n)) {
+    if (n > 0 && n < 120) return Math.floor(n);
+    if (n >= 1900 && n <= now.getFullYear()) return now.getFullYear() - n; // birth year
+  }
+  const iso = parseDate(v); // birth date
+  if (!iso) return null;
+  const b = new Date(iso);
+  let age = now.getFullYear() - b.getFullYear();
+  if (now.getMonth() < b.getMonth() || (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) age--;
+  return age > 0 && age < 120 ? age : null;
 }
 
 export function parseDate(v) {
@@ -62,6 +81,8 @@ export function leadsToRows(leads, { stageById, userById, customColumns }) {
       Country: l.country,
       Nationality: l.nationality,
       Gender: l.gender,
+      Age: l.age ?? '',
+      'Lead source': l.source ?? '',
       'Last certificate': l.certificateStage,
       Stage: stageById[l.stageId]?.name ?? '',
       Employee: userById[l.ownerId]?.name ?? '',
@@ -213,7 +234,7 @@ export function exportPipeline(leads, { owner, filtered, customColumns }, lookup
 
   const summary = [
     [title],
-    [`Exported ${fmtDateTime(new Date().toISOString())}${filtered ? ' — only leads matching the current search' : ''}`],
+    [`Exported ${fmtDateTime(new Date().toISOString())}${filtered ? ' — only the leads shown (search or day filter)' : ''}`],
     [],
   ];
   if (owner) {

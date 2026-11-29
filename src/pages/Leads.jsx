@@ -46,6 +46,8 @@ export default function Leads() {
       { key: 'city', label: t('City'), get: (l) => l.city },
       { key: 'country', label: t('Country'), get: (l) => l.country },
       { key: 'nationality', label: t('Nationality'), get: (l) => l.nationality },
+      { key: 'age', label: t('Age'), get: (l) => l.age ?? -1, render: (l) => l.age ?? '' },
+      { key: 'source', label: t('Lead source'), get: (l) => l.source ?? '' },
       { key: 'gender', label: t('Gender'), get: (l) => l.gender, render: (l) => t(l.gender) },
       { key: 'certificateStage', label: t('Certificate'), get: (l) => l.certificateStage, render: (l) => t(l.certificateStage) },
       { key: 'flags', label: t('Contact'), get: (l) => Object.values(l.flags).filter(Boolean).length, render: (l) => <FlagIcons flags={l.flags} /> },

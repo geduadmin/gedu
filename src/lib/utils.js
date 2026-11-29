@@ -43,6 +43,13 @@ export const inRange = (iso, [a, b]) => {
 };
 
 /* ---------- formatting ---------- */
+/** Local calendar day of a timestamp, as YYYY-MM-DD (the value of an <input type="date">). */
+export const dayKey = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export const fmtDate = (iso) =>
   iso ? new Date(iso).toLocaleDateString(locale(), { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 

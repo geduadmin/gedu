@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle2, Download, FileSpreadsheet, KanbanSquare, Uploa
 import { Avatar } from '../components/ui';
 import { useLookups, useStore, useVisibleLeads } from '../store/StoreContext';
 import { FLAGS } from '../store/defaults';
-import { exportTemplate, LEAD_FIELDS, parseBool, parseDate, readWorkbook } from '../lib/excel';
+import { exportTemplate, LEAD_FIELDS, parseAge, parseBool, parseDate, readWorkbook } from '../lib/excel';
 import { normalize, uid } from '../lib/utils';
 import { t } from '../i18n';
 import AR from '../i18n/ar';
@@ -124,6 +124,7 @@ export default function Import() {
         else if (t.startsWith('custom:')) lead.custom[t.slice(7)] = v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
         else if (t === 'newcol') lead.custom[newCols[h]] = v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
         else if (DATE_FIELDS.includes(t)) lead[t] = parseDate(v);
+        else if (t === 'age') lead.age = parseAge(v);
         else if (t === 'stage') lead.stageId = stageByName[normalize(v)];
         else if (t === 'owner') lead.ownerId = userByKey[normalize(v)];
         else lead[t] = String(v).trim();

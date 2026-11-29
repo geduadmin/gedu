@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Check, ChevronDown, Clock, Download, FileSpreadsheet, GripVertical, ListOrdered, Mail, Phone, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarDays, Check, ChevronDown, Clock, Download, FileSpreadsheet, GripVertical, ListOrdered, Mail, Phone, Plus, Search, Trash2, X } from 'lucide-react';
 import { STAGE_KINDS } from '../store/defaults';
 import { personalStages, useLookups, useStore, useVisibleLeads } from '../store/StoreContext';
 import LeadModal from '../components/LeadModal';
 import { Avatar, FlagIcons } from '../components/ui';
-import { timeAgo } from '../lib/utils';
+import { dayKey, timeAgo } from '../lib/utils';
 import { exportPipeline } from '../lib/excel';
 import { t } from '../i18n';
 
@@ -26,6 +26,7 @@ export default function Pipeline() {
   const stages = useMemo(() => (isAdmin ? lookups.stages : personalStages(lookups.stages, myOrder)), [isAdmin, lookups.stages, myOrder]);
   const moveColumn = isAdmin ? actions.reorderStage : actions.reorderMyColumn;
   const [q, setQ] = useState('');
+  const [day, setDay] = useState(''); // YYYY-MM-DD: only leads added on that day
   const navigate = useNavigate();
   const { ownerId } = useParams();
   const owner = isAdmin && ownerId && userById[ownerId] ? ownerId : 'all';
@@ -40,9 +41,11 @@ export default function Pipeline() {
     const s = q.trim().toLowerCase();
     return leads
       .filter((l) => owner === 'all' || l.ownerId === owner)
+      .filter((l) => !day || dayKey(l.createdAt) === day)
       .filter((l) => !s || [l.name, l.phone, l.email, l.city].some((v) => v?.toLowerCase().includes(s)))
       .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
-  }, [leads, q, owner]);
+  }, [leads, q, owner, day]);
+  const narrowed = !!q.trim() || !!day;
 
   const byStage = useMemo(() => {
     const m = Object.fromEntries(stages.map((s) => [s.id, []]));
@@ -76,6 +79,16 @@ export default function Pipeline() {
           <Search size={15} />
           <input className="input" placeholder={t('Search name, phone, email…')} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
+        <div className={`date-filter ${day ? 'on' : ''}`} title={t('Show only the leads added on this day')}>
+          <CalendarDays size={15} />
+          <span className="date-filter-label">{t('Added on')}</span>
+          <input type="date" value={day} max={dayKey(new Date().toISOString())} onChange={(e) => setDay(e.target.value)} />
+          {day && (
+            <button className="icon-btn" title={t('Show all days')} onClick={() => setDay('')}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
         {isAdmin && (
           <select className="select" style={{ width: 190 }} value={owner} onChange={(e) => setOwner(e.target.value)}>
             <option value="all">{t('All employees')}</option>
@@ -102,11 +115,11 @@ export default function Pipeline() {
         </button>
         <button
           className="btn"
-          title={t('Download these pipeline leads as Excel') + (q.trim() ? ' ' + t('(only leads matching the search)') : '')}
+          title={t('Download these pipeline leads as Excel') + (narrowed ? ' ' + t('(only the leads shown)') : '')}
           onClick={() =>
             exportPipeline(
               filtered,
-              { owner: owner !== 'all' ? userById[owner] : isAdmin ? null : user, filtered: !!q.trim(), customColumns: state.customColumns },
+              { owner: owner !== 'all' ? userById[owner] : isAdmin ? null : user, filtered: narrowed, customColumns: state.customColumns },
               lookups,
             )
           }

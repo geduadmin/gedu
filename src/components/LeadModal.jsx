@@ -49,6 +49,9 @@ export function CustomFieldInput({ col, value, onChange }) {
   );
 }
 
+
+const LEAD_SOURCES = ['Facebook', 'Instagram', 'TikTok', 'Snapchat', 'Google', 'Website', 'WhatsApp', 'Referral', 'Exhibition'];
+
 export default function LeadModal({ leadId, defaultStageId, defaultOwnerId, onClose }) {
   const { state, user, actions } = useStore();
   const { stages, stageById, userById, agents } = useLookups();
@@ -60,12 +63,17 @@ export default function LeadModal({ leadId, defaultStageId, defaultOwnerId, onCl
     lead
       ? { ...lead, flags: { ...lead.flags }, custom: { ...lead.custom } }
       : {
-          name: '', email: '', phone: '', city: '', country: '', nationality: '', gender: '', certificateStage: '', notes: '',
+          name: '', email: '', phone: '', city: '', country: '', nationality: '', gender: '', age: null, source: '', certificateStage: '', notes: '',
           stageId: defaultStageId || stages[0]?.id, ownerId: isAdmin ? defaultOwnerId ?? agents[0]?.id ?? user.id : user.id,
           flags: {}, custom: {}, lastContactAt: null,
         },
   );
   const [error, setError] = useState('');
+  // suggestions for the source field: sources already used, then common ones
+  const sourceOptions = useMemo(
+    () => [...new Set([...state.leads.map((l) => l.source?.trim()).filter(Boolean), ...LEAD_SOURCES])].sort((a, b) => a.localeCompare(b)),
+    [state.leads],
+  );
   const initial = useRef(draft);
 
   // The status can change while the form is open (e.g. adding a meeting moves the lead).
@@ -152,6 +160,17 @@ export default function LeadModal({ leadId, defaultStageId, defaultOwnerId, onCl
         <label className="field">
           <span>{t('Nationality')}</span>
           <input className="input" value={draft.nationality} onChange={(e) => set('nationality', e.target.value)} />
+        </label>
+        <label className="field">
+          <span>{t('Age')}</span>
+          <input className="input" type="number" min="1" max="119" inputMode="numeric" value={draft.age ?? ''} onChange={(e) => set('age', e.target.value === '' ? null : Math.floor(Number(e.target.value)))} />
+        </label>
+        <label className="field">
+          <span>{t('Lead source')}</span>
+          <input className="input" list="lead-sources" placeholder={t('e.g. Facebook, Instagram, website')} value={draft.source ?? ''} onChange={(e) => set('source', e.target.value)} />
+          <datalist id="lead-sources">
+            {sourceOptions.map((s) => <option key={s} value={s} />)}
+          </datalist>
         </label>
         <label className="field">
           <span>{t('Last certificate stage')}</span>

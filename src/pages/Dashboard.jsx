@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, ChevronDown, Database, Download, FileSpreadsheet, KanbanSquare, LayoutDashboard, Printer, Trophy, Users } from 'lucide-react';
 import { useLookups, useStore } from '../store/StoreContext';
-import { computeLeaderboard, computeMonth, computeTrend, OUTCOMES, pipelineCounts } from '../lib/stats';
+import { computeLeaderboard, computeMonth, computeTrend, interestBreakdown, OUTCOMES, pipelineCounts } from '../lib/stats';
 import { exportAllData, exportMonthReport, exportPipeline } from '../lib/excel';
 import { monthKey as currentMonth, monthLabel, shiftMonth } from '../lib/utils';
 import { Funnel, HBarChart, LinesChart } from '../components/charts';
@@ -124,6 +124,44 @@ function TopReps({ board, onPick }) {
   );
 }
 
+/** Where this month's interested leads come from: top cities, age ranges and lead sources. */
+function InterestBreakdown({ month }) {
+  const { state } = useStore();
+  const b = useMemo(() => interestBreakdown(state, month), [state, month]);
+  const cards = [
+    { title: 'Top cities of interested leads', data: b.cities, missing: 'without a city', empty: 'Add the city to leads to see this chart.' },
+    { title: 'Age ranges of interested leads', data: b.ages, missing: 'without an age', empty: 'Add the age to leads to see this chart.', color: '#0f9f8f' },
+    { title: 'Lead sources of interested leads', data: b.sources, missing: 'without a lead source', empty: 'Add the lead source to leads to see this chart.', color: '#f2711c' },
+  ];
+  return (
+    <div className="grid-3">
+      {cards.map((c) => {
+        const known = c.data.rows.some((r) => r.value > 0);
+        return (
+          <div className="card" key={c.title}>
+            <div className="card-head">
+              <h3>{t(c.title)}</h3>
+            </div>
+            <div className="card-body">
+              <div className="small muted" style={{ marginBottom: 8 }}>
+                {t('{n} interested leads in {month}', { n: b.total, month: monthLabel(month) })}
+                {c.data.missing > 0 && ` · ${c.data.missing} ${t(c.missing)}`}
+              </div>
+              {known ? (
+                <HBarChart data={c.data.rows} color={c.color} name="Interested leads" />
+              ) : (
+                <div className="small muted" style={{ padding: '24px 0', textAlign: 'center' }}>
+                  {t(b.total ? c.empty : 'No interested leads this month.')}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Overview({ month, onPickEmployee }) {
   const { state } = useStore();
   const { stages } = useLookups();
@@ -179,6 +217,8 @@ function Overview({ month, onPickEmployee }) {
           </div>
         </div>
       </div>
+
+      <InterestBreakdown month={month} />
 
       <div className="grid-main">
         <div className="card">

@@ -54,6 +54,8 @@ function buildLead(s, data, by) {
     nationality: '',
     gender: '',
     certificateStage: '',
+    age: null,
+    source: '',
     notes: '',
     files: [],
     custom: {},

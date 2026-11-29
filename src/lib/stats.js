@@ -1,5 +1,5 @@
 import { ACTIVITY_TYPES } from '../store/defaults';
-import { daysInMonth, inRange, monthLabel, monthRange, shiftMonth } from './utils';
+import { daysInMonth, inRange, monthLabel, monthRange, normalize, shiftMonth } from './utils';
 
 /*
   How the numbers are counted for a month:
@@ -131,4 +131,73 @@ export function topBy(board, metric) {
   let best = null;
   for (const row of board) if (row[metric] > 0 && (!best || row[metric] > best[metric])) best = row;
   return best;
+}
+
+/*
+  Where the month's interested leads come from: the same leads as the "Interested" number
+  (moved into an Interested or Very interested status during the month), grouped by
+  city, age range and lead source. Leads without that detail are counted as `missing`.
+*/
+const INTEREST_KINDS = ['interested', 'very_interested'];
+export const AGE_BANDS = [
+  [0, 17, 'Under 18'],
+  [18, 24, '18–24'],
+  [25, 34, '25–34'],
+  [35, 44, '35–44'],
+  [45, 54, '45–54'],
+  [55, 200, '55+'],
+];
+
+export function interestBreakdown(state, key, { userId } = {}) {
+  const range = monthRange(key);
+  const leadById = new Map(state.leads.map((l) => [l.id, l]));
+  const ids = new Set();
+  for (const a of state.activities) {
+    if (a.type !== 'stage_change' || !INTEREST_KINDS.includes(a.meta?.toKind) || !inRange(a.at, range)) continue;
+    const l = leadById.get(a.leadId);
+    if (l && (!userId || l.ownerId === userId)) ids.add(l.id);
+  }
+  const leads = [...ids].map((id) => leadById.get(id));
+
+  // A custom column made before these fields existed ("Lead source", "Age", ...) is used when the field is empty.
+  const customFor = (names) => state.customColumns?.find((c) => names.includes(normalize(c.label)))?.id;
+  const sourceCol = customFor(['leadsource', 'source', 'المصدر', 'مصدرالعميل', 'مصدر']);
+  const ageCol = customFor(['age', 'العمر', 'السن']);
+  const sourceOf = (l) => l.source || (sourceCol ? l.custom?.[sourceCol] : '');
+  const ageOf = (l) => {
+    if (typeof l.age === 'number') return l.age;
+    const v = ageCol ? Number(l.custom?.[ageCol]) : NaN;
+    return v > 0 && v < 120 ? Math.floor(v) : null;
+  };
+
+  // text values: "cairo" and "Cairo " are the same city; shown as first written
+  const byText = (valueOf, limit = 8) => {
+    const counts = new Map();
+    let missing = 0;
+    for (const l of leads) {
+      const v = String(valueOf(l) ?? '').trim();
+      if (!v) { missing++; continue; }
+      const k = v.toLowerCase();
+      const row = counts.get(k) ?? { name: v, value: 0 };
+      row.value++;
+      counts.set(k, row);
+    }
+    return { rows: [...counts.values()].sort((a, b) => b.value - a.value).slice(0, limit), missing };
+  };
+
+  const ageCounts = AGE_BANDS.map(() => 0);
+  let ageMissing = 0;
+  for (const l of leads) {
+    const age = ageOf(l);
+    const i = age == null ? -1 : AGE_BANDS.findIndex(([lo, hi]) => age >= lo && age <= hi);
+    if (i < 0) ageMissing++;
+    else ageCounts[i]++;
+  }
+
+  return {
+    total: leads.length,
+    cities: byText((l) => l.city),
+    sources: byText(sourceOf),
+    ages: { rows: AGE_BANDS.map(([, , name], i) => ({ name, value: ageCounts[i] })), missing: ageMissing },
+  };
 }
