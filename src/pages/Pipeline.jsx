@@ -119,12 +119,12 @@ export default function Pipeline() {
           onClick={() =>
             exportPipeline(
               filtered,
-              { owner: owner !== 'all' ? userById[owner] : isAdmin ? null : user, filtered: narrowed, customColumns: state.customColumns },
+              { owner: owner !== 'all' ? userById[owner] : isAdmin ? null : user, filtered: narrowed, customColumns: state.customColumns, activities: state.activities, meetings: state.meetings },
               lookups,
             )
           }
         >
-          <Download size={15} /> {t('Export')}
+          <Download size={15} /> {t('Export Excel')}
         </button>
         <button className="btn primary" onClick={() => setOpen({ new: true })}>
           <Plus size={15} /> {t('Add lead')}

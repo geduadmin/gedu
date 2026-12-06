@@ -222,15 +222,98 @@ function sortByStage(leads, stages) {
   return [...leads].sort((a, b) => (order[a.stageId] ?? 99) - (order[b.stageId] ?? 99) || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
 }
 
+/** One row per activity (calls, messages, status changes, notes...), newest first. */
+function activityRows(activities, { stageById, userById, leadById }) {
+  return [...activities]
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .map((a) => {
+      const lead = leadById[a.leadId];
+      let details = a.meta?.text ?? '';
+      if (a.type === 'stage_change') details = `Moved to ${stageById[a.meta?.to]?.name ?? 'a deleted status'}`;
+      return {
+        Date: fmtDateTime(a.at),
+        Lead: lead?.name ?? '(deleted lead)',
+        Phone: lead?.phone ?? '',
+        'Done by': userById[a.userId]?.name ?? '(deleted user)',
+        Activity: ACTIVITY_LABELS[a.type] ?? a.type,
+        Answered: a.meta?.answered === undefined ? '' : a.meta.answered ? 'Yes' : 'No',
+        Details: details,
+      };
+    });
+}
+
+/** One row per meeting, newest first. */
+function meetingRows(meetings, { userById, leadById }) {
+  return [...meetings]
+    .sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt))
+    .map((m) => ({
+      Date: fmtDateTime(m.scheduledAt),
+      Title: m.title,
+      Lead: leadById[m.leadId]?.name ?? '(deleted lead)',
+      Phone: leadById[m.leadId]?.phone ?? '',
+      Employee: userById[m.agentId]?.name ?? '',
+      Status: m.status,
+      Notes: m.notes,
+    }));
+}
+
+/** Per-lead totals from its history, added as columns next to the lead's details. */
+function historyColumns(leads, activities, meetings) {
+  const by = new Map(leads.map((l) => [l.id, { calls: 0, answered: 0, messages: 0, followUps: 0, notes: 0, meetings: 0, done: 0, next: null, last: null }]));
+  for (const a of activities) {
+    const h = by.get(a.leadId);
+    if (!h) continue;
+    if (a.type === 'call_3cx' || a.type === 'call_whatsapp') { h.calls++; if (a.meta?.answered) h.answered++; }
+    else if (a.type === 'message_whatsapp') h.messages++;
+    else if (a.type === 'follow_up') h.followUps++;
+    else if (a.type === 'note') h.notes++;
+    if (a.type !== 'created' && (!h.last || a.at > h.last)) h.last = a.at;
+  }
+  const now = new Date().toISOString();
+  for (const m of meetings) {
+    const h = by.get(m.leadId);
+    if (!h) continue;
+    h.meetings++;
+    if (m.status === 'done') h.done++;
+    if (m.status === 'scheduled' && m.scheduledAt >= now && (!h.next || m.scheduledAt < h.next)) h.next = m.scheduledAt;
+  }
+  return (l) => {
+    const h = by.get(l.id);
+    return {
+      Calls: h.calls,
+      'Answered calls': h.answered,
+      'WhatsApp messages': h.messages,
+      'Follow-ups': h.followUps,
+      'Notes logged': h.notes,
+      Meetings: h.meetings,
+      'Meetings done': h.done,
+      'Next meeting': h.next ? fmtDateTime(h.next) : '',
+      'Last activity': h.last ? fmtDateTime(h.last) : '',
+      'File names': (l.files ?? []).map((f) => f.name).join(', '),
+    };
+  };
+}
+
 /**
  * Export one pipeline (an employee's board) or all pipelines.
  * owner: user object for one pipeline, null for all pipelines.
  */
-export function exportPipeline(leads, { owner, filtered, customColumns }, lookups) {
+export function exportPipeline(leads, { owner, filtered, customColumns, activities = [], meetings = [] }, lookups) {
   const { stages, userById, agents } = lookups;
   const wb = XLSX.utils.book_new();
   const title = owner ? `${owner.name} — pipeline` : 'All pipelines';
-  const rowsOf = (list) => leadsToRows(sortByStage(list, stages), { ...lookups, customColumns });
+  // every lead's details + totals from its history; the history itself goes on its own sheets
+  const ids = new Set(leads.map((l) => l.id));
+  const acts = activities.filter((a) => ids.has(a.leadId));
+  const meets = meetings.filter((m) => ids.has(m.leadId));
+  const history = historyColumns(leads, acts, meets);
+  const rowsOf = (list) => {
+    const sorted = sortByStage(list, stages);
+    return leadsToRows(sorted, { ...lookups, customColumns }).map((row, i) => {
+      const { Notes, Files, ...rest } = row;
+      return { ...rest, ...history(sorted[i]), Files, Notes };
+    });
+  };
 
   const summary = [
     [title],
@@ -261,6 +344,8 @@ export function exportPipeline(leads, { owner, filtered, customColumns }, lookup
       if (mine.length) addSheet(wb, sheetFrom(rowsOf(mine)), u.name);
     }
   }
+  addSheet(wb, sheetFrom(activityRows(acts, lookups), 'No activity'), 'Activity log');
+  addSheet(wb, sheetFrom(meetingRows(meets, lookups), 'No meetings'), 'Meetings');
   XLSX.writeFile(wb, `${safeFile(owner ? `pipeline-${owner.name}` : 'all-pipelines')}-${stamp()}.xlsx`);
 }
 
@@ -315,7 +400,7 @@ const ACTIVITY_LABELS = {
 
 /** Build the all-data workbook (separate from download so it can be tested). */
 export function buildAllDataWorkbook(state, lookups) {
-  const { stages, stageById, userById, leadById } = lookups;
+  const { stages } = lookups;
   const wb = XLSX.utils.book_new();
   const months = allMonths(state);
   const agents = state.users.filter((u) => u.role === 'agent');
@@ -350,42 +435,8 @@ export function buildAllDataWorkbook(state, lookups) {
 
   addSheet(wb, sheetFrom(leadsToRows(sortByStage(state.leads, stages), { ...lookups, customColumns: state.customColumns }), 'No leads'), 'All leads');
 
-  const actRows = [...state.activities]
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .map((a) => {
-      const lead = leadById[a.leadId];
-      let details = a.meta?.text ?? '';
-      if (a.type === 'stage_change') details = `Moved to ${stageById[a.meta?.to]?.name ?? 'a deleted status'}`;
-      return {
-        Date: fmtDateTime(a.at),
-        Lead: lead?.name ?? '(deleted lead)',
-        Phone: lead?.phone ?? '',
-        'Done by': userById[a.userId]?.name ?? '(deleted user)',
-        Activity: ACTIVITY_LABELS[a.type] ?? a.type,
-        Answered: a.meta?.answered === undefined ? '' : a.meta.answered ? 'Yes' : 'No',
-        Details: details,
-      };
-    });
-  addSheet(wb, sheetFrom(actRows, 'No activity'), 'Activity log');
-
-  addSheet(
-    wb,
-    sheetFrom(
-      [...state.meetings]
-        .sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt))
-        .map((m) => ({
-          Date: fmtDateTime(m.scheduledAt),
-          Title: m.title,
-          Lead: leadById[m.leadId]?.name ?? '(deleted lead)',
-          Phone: leadById[m.leadId]?.phone ?? '',
-          Employee: userById[m.agentId]?.name ?? '',
-          Status: m.status,
-          Notes: m.notes,
-        })),
-      'No meetings',
-    ),
-    'Meetings',
-  );
+  addSheet(wb, sheetFrom(activityRows(state.activities, lookups), 'No activity'), 'Activity log');
+  addSheet(wb, sheetFrom(meetingRows(state.meetings, lookups), 'No meetings'), 'Meetings');
 
   addSheet(
     wb,
